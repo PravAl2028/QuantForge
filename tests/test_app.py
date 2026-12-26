@@ -120,3 +120,14 @@ def test_late_finish(monkeypatch):
 def test_jwt(monkeypatch):
     monkeypatch.setattr(app, "CLOUD", True)
     assert c.get(app.A + "/me", headers={"Authorization": "Bearer invalid"}).status_code == 401
+
+
+def test_public_access(monkeypatch):
+    monkeypatch.setattr(app, "CLOUD", True)
+    monkeypatch.setenv("PUBLIC_ACCESS", "true")
+    monkeypatch.setenv("PROJECT_CAP_USD", "25")
+    assert c.get(app.A + "/health").json()["auth"] is False
+    me = c.get(app.A + "/me")
+    assert me.status_code == 200 and me.json()["owner"] == "public"
+    assert c.get(app.A + "/admin/stats").status_code == 403
+    assert c.get(app.A + "/me", headers={"Authorization": "Bearer invalid"}).status_code == 401

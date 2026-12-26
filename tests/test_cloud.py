@@ -230,7 +230,7 @@ def test_foundation_policy_and_routes():
     assert "Users: [QuantForge-Deploy]" in deploy
     assert deploy.count("Resource: '*'") == 1
     assert "RouteKey: 'ANY /api/v1/{proxy+}'" in foundation_template
-    assert "AuthorizationType: JWT" in foundation_template
+    assert "AuthorizationType: NONE" in foundation_template
     app_template = Path("infra/template.yaml").read_text()
     assert "AWS::IAM::" not in app_template
     assert app_template.count("Type: AWS::Lambda::Function") == 3

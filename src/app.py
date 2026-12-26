@@ -120,6 +120,7 @@ def css():
 def health():
     return dict(
         mode="AWS" if CLOUD else "LOCAL",
+        auth=os.getenv("PUBLIC_ACCESS") != "true" if CLOUD else False,
         client=os.getenv("CLIENT", "") if CLOUD else "",
         region=os.getenv("AWS_REGION", "") if CLOUD else "",
     )
@@ -134,6 +135,9 @@ def owner(request: Request):
             .get("jwt", {})
             .get("claims", {})
         )
+        if os.getenv("PUBLIC_ACCESS") == "true" and not request.headers.get("authorization") and not c:
+            request.state.admin = False
+            return os.getenv("PUBLIC_OWNER", "public")
         require(
             c.get("token_use") == "access"
             and c.get("iss") == os.environ["ISSUER"]

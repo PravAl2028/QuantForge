@@ -28,6 +28,7 @@ Resources:
       Environment:
         Variables:
           MODE: aws
+          PUBLIC_ACCESS: 'true'
           ALLOW_AWS: !Ref Enabled
           NO_LIABILITY_VERIFIED: !Ref Enabled
           PROJECT_CAP_USD: !Ref Cap
@@ -54,6 +55,7 @@ Resources:
       Environment:
         Variables:
           MODE: aws
+          PUBLIC_ACCESS: 'true'
           ALLOW_AWS: !Ref Enabled
           NO_LIABILITY_VERIFIED: !Ref Enabled
           PROJECT_CAP_USD: !Ref Cap
@@ -84,6 +86,7 @@ Resources:
       Environment:
         Variables:
           MODE: aws
+          PUBLIC_ACCESS: 'true'
           ALLOW_AWS: !Ref Enabled
           NO_LIABILITY_VERIFIED: !Ref Enabled
           PROJECT_CAP_USD: !Ref Cap

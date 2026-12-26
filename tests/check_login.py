@@ -10,6 +10,7 @@ def run():
     requests = []
     errors = []
     expired = False
+    auth_mode = True
 
     def route(handler):
         req = handler.request
@@ -23,11 +24,14 @@ def run():
         if path in ("", "ui.js", "style.css"):
             return handler.fulfill(path=root / (path or "index.html"))
         if path == "api/v1/health":
-            return handler.fulfill(json={"mode": "AWS", "client": "test", "region": "us-east-1"})
+            return handler.fulfill(
+                json={"mode": "AWS", "auth": auth_mode, "client": "test", "region": "us-east-1"}
+            )
         if not path.startswith("api/v1/"):
             return handler.abort()
         requests.append(path)
-        assert req.headers.get("authorization") == "Bearer test-only"
+        if auth_mode:
+            assert req.headers.get("authorization") == "Bearer test-only"
         if expired:
             return handler.fulfill(status=401, json={"message": "Unauthorized"})
         if path == "api/v1/me":
@@ -73,9 +77,19 @@ def run():
         page.locator("#login").click()
         expect(page.locator("#messages button")).to_be_visible()
         expect(page.locator("#composer")).to_be_hidden()
+
+        # Verify direct public no-login mode opens workspace immediately without Sign in.
+        auth_mode = False
+        page.reload()
+        expect(page.locator("#prompt")).to_be_visible()
+        expect(page.locator("#login")).to_be_hidden()
+        page.fill("#prompt", "hi")
+        page.press("#prompt", "Enter")
+        expect(page.locator("#messages")).to_contain_text("Test response")
+
         assert not errors, errors
         browser.close()
-        print("Sign-in, missing model, chat, reload, expiry, reauthentication and sign-out passed.")
+        print("Public no-login mode and authenticated fallback checks passed.")
 
 
 if __name__ == "__main__":

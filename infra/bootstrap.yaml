@@ -131,8 +131,7 @@ Resources:
       ApiId: !Ref Gateway
       RouteKey: 'ANY /api/v1/{proxy+}'
       Target: !Sub 'integrations/${Integration}'
-      AuthorizationType: JWT
-      AuthorizerId: !Ref Auth
+      AuthorizationType: NONE
   StudioLogs:
     Type: AWS::Logs::LogGroup
     Properties:

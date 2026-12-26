@@ -1,7 +1,7 @@
 # QuantForge
 
 > **Compress small language models without breaking your facts.**  
-> Accuracy-gated GGUF quantization, behavioral verification, and ephemeral serverless inference — built for **Winter Hacks**.
+> Accuracy-gated GGUF quantization, behavioral verification, and ephemeral serverless inference — submitted for **Winter Hacks**.
 
 [![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)](requirements.txt)
 [![FastAPI](https://img.shields.io/badge/FastAPI-Mangum-009688?logo=fastapi&logoColor=white)](src/app.py)
@@ -41,7 +41,7 @@ At F16 (`994 MB`), `Qwen2.5-Coder-0.5B-Instruct` passes **3/3** checks. After `Q
 2. **Gemini-Guided & Offline Planning**: Consented conversational planning via **Google Gemini** (`gemini-3.1-flash-lite`) asks clarifying questions, discovers small Apache-2.0 Llama and Qwen2 instruction models on Hugging Face, and pairs metadata with hardware memory/disk equations (`estimated_bytes + kv_bytes + 2.6 GB <= RAM`). Deterministic offline routing ([src/coach.py](src/coach.py) + [src/planner.py](src/planner.py)) works out of the box on `/api/v1/plans`.
 3. **Immutable Plan & License Gate**: QuantForge pins the selected Hugging Face revision manifest, hashes the plan (`sha256(spec)`), enforces a 15-minute expiry, and requires explicit user review + Apache-2.0 acceptance before any weights are fetched.
 4. **Convert, Quantize & Gate**: Downloads SHA-pinned safetensors from Hugging Face ([src/pipeline.py](src/pipeline.py)), converts to F16 via `llama.cpp` (`b5401`), quantizes (`Q4_K_M`, `Q5_K_M`, `Q8_0`), verifies GGUF tensor layout ([src/verify.py](src/verify.py)), and evaluates **both F16 baseline and quantized variants** against user-defined `expected` / `avoid` test cases.
-5. **Ship Safely**: Automatically selects the smallest preset passing the minimum score threshold—unlocking either a **SHA-256-verified offline kit (`.gguf` + `.zip`)** or an **ephemeral 15-minute / 24-turn AWS Lambda chat & SVG poster preview**.
+5. **Compare Metrics & Ship Safely**: Inspect real F16 vs. quantized metrics (size, compression ratio, load time, prompt/decode tok/s, tensor layout, and side-by-side answers), then choose **`Deploy on AWS`** (ephemeral 15-minute / 24-turn AWS Lambda chat & SVG poster preview) or **`Download model`** (SHA-256-verified `.gguf` + offline `.zip` kit).
 
 ---
 
@@ -56,12 +56,12 @@ At F16 (`994 MB`), `Qwen2.5-Coder-0.5B-Instruct` passes **3/3** checks. After `Q
    - **Offline Kit** ([src/offline.py](src/offline.py)): Standalone Python 3.12 wrapper shipped inside exported `.zip` bundles that verifies the `.gguf` SHA-256 against `meta.json` before spawning a local `llama-server`.
    - **Operator CLI** ([scripts/cloud_ops.py](scripts/cloud_ops.py), [scripts/provider_sync.py](scripts/provider_sync.py), [scripts/release.py](scripts/release.py)): Preflight verification, ECR `amd64` container pushes, CloudFormation orchestration, audit, and cleanup.
 2. **Zone ① — Edge & Auth**
-   - **Amazon API Gateway (HTTP API v2)** (`$default` stage, throttled at `3 req/s` / `6` burst) routes static assets and `/api/v1/health` publicly, while locking `ANY /api/v1/{proxy+}` behind an **Amazon Cognito JWT Authorizer** (`access` token, issuer, client ID, and `admins` group claims).
+   - **Amazon API Gateway (HTTP API v2)** (`$default` stage, throttled at `3 req/s` / `6` burst) routes static assets, `/api/v1/health`, and `ANY /api/v1/{proxy+}` (`AuthorizationType: NONE` for direct no-login access in public demo mode, while admin endpoints remain gated behind Cognito JWT `admins` group claims).
 3. **Zone ② — Control Plane (`Studio Lambda`)**
-   - **FastAPI + Mangum** ([src/app.py](src/app.py), `512 MB` RAM, `20 s` timeout) enforces request size guards (`64 KB` JSON / `2 MB` `/documents`), strict CSP/origin headers, `Idempotency-Key` deduplication, `$5` project cap reservations ([src/cost.py](src/cost.py)), and asynchronous worker invocation (`state.dispatch`).
+   - **FastAPI + Mangum** ([src/app.py](src/app.py), `512 MB` RAM, `20 s` timeout) enforces request size guards (`64 KB` JSON / `2 MB` `/documents`), strict CSP/origin headers, `Idempotency-Key` deduplication, `$25` project cap reservations ([src/cost.py](src/cost.py)), and asynchronous worker invocation (`state.dispatch`).
 4. **Zone ③ — AI Planners & Model Hub**
    - **AWS SSM Parameter Store** (`/quantforge/qf-access/providers`, `SecureString`) supplies verified free-tier Gemini keys only to `Studio Lambda`.
-   - **Google Gemini** (`gemini-3.1-flash-lite`) provides schema-constrained conversational planning and test suggestions (capped at `24` attempts/UTC day; attached reference documents never leave the server to Gemini).
+   - **Google Gemini** (`gemini-3.1-flash-lite`) provides schema-constrained conversational planning and test suggestions (capped at `60` attempts/UTC day; attached reference documents never leave the server to Gemini).
    - **Hugging Face Hub** powers live model discovery (`providers.discovery`, `/api/v1/hf/search`) and revision manifest pinning (`providers.resolve`) before `Build Lambda` downloads `model.safetensors`.
 5. **Zone ④ — Async Worker Plane (`Serverless Compute Plane`)**
    - **Build Lambda** (`qf-access-Build`, `2560 MB` RAM, `6144 MB` `/tmp`, `600 s` timeout): Runs `DOWNLOAD → CONVERT (F16) → EVALUATE F16 → QUANTIZE (Q4/Q5/Q8) → VERIFY (GGUF layout) → EVALUATE → PUBLISH`, uploading verified `.gguf` and `.zip` artifacts to S3 with `ChecksumSHA256`.
@@ -120,7 +120,7 @@ QuantForge runs the exact same FastAPI application ([src/app.py](src/app.py)) an
 | Layer | Local Studio Mode (`MODE=local`) | AWS Serverless Mode (`MODE=aws`) | Source File(s) |
 | --- | --- | --- | --- |
 | **API & UI Server** | `uvicorn` on `127.0.0.1:8777` ([serve.py](serve.py)) | `qf-access-Studio` Lambda (`512 MB`, `20 s`) + `Mangum` | [serve.py](serve.py), [src/app.py](src/app.py), [infra/template.yaml](infra/template.yaml) |
-| **Edge & Auth** | Loopback-only guard + `X-Demo-User` (`demo`/`guest`) | API Gateway HTTP API v2 (`3 req/s`) + Cognito JWT | [src/app.py](src/app.py), [infra/bootstrap.yaml](infra/bootstrap.yaml) |
+| **Edge & Auth** | Loopback-only guard + `X-Demo-User` (`demo`/`guest`) | API Gateway HTTP API v2 (`3 req/s`) + public demo / optional Cognito JWT | [src/app.py](src/app.py), [infra/bootstrap.yaml](infra/bootstrap.yaml) |
 | **Compute Workers** | Background [src/worker.py](src/worker.py) polling loop (`0.7 s`) | `qf-access-Build` (`2560 MB`, `600 s`) & `qf-access-Infer` (`2048 MB`, `90 s`) | [src/worker.py](src/worker.py), [Dockerfile](Dockerfile) |
 | **State & Locks** | SQLite `data/jobs.db` (`BEGIN IMMEDIATE`) | DynamoDB `Records` (`transact_write_items` + `version`) | [src/state.py](src/state.py), [infra/bootstrap.yaml](infra/bootstrap.yaml) |
 | **Artifacts** | Local `data/{job_id}/` directory | Private AES-256 S3 bucket (`1`-day TTL, `55 s` presigned URLs) | [src/pipeline.py](src/pipeline.py), [src/app.py](src/app.py) |
@@ -131,8 +131,8 @@ QuantForge runs the exact same FastAPI application ([src/app.py](src/app.py)) an
 ## Security, Integrity & Free-Tier Guardrails
 
 - **AWS Cost & Free-Plan Lock ([scripts/cloud_ops.py](scripts/cloud_ops.py), [src/cost.py](src/cost.py), [config/prices.json](config/prices.json))**:
-  - `scripts/cloud_ops.py check` enforces an active AWS `FREE` plan (`freetier:GetAccountPlanState`), `>= $10` balance buffer, `>= 26` hours before expiry, and a reviewed SHA-256 digest of `config/prices.json` (`--approval "FREE-5USD-60MIN-$review"`).
-  - Enforces a **`$5` internal project cap** (`80%` reservation ceiling), `3` builds per user per UTC day, `1` active worker at a time, `6` download grants per plan, `24` chat turns per `15`-minute session, and a `60`-minute hard demo window (`DEMO_END`).
+  - `scripts/cloud_ops.py check` enforces an active AWS `FREE` plan (`freetier:GetAccountPlanState`), `>= $50` balance buffer, `>= 26` hours before expiry, and a reviewed SHA-256 digest of `config/prices.json` (`--approval "FREE-5USD-60MIN-$review"`).
+  - Enforces a **`$25` internal project cap** (`80%` reservation ceiling), `12` preset builds per user per UTC day, `60` Gemini planning turns/UTC day, `1` active worker at a time, `6` download grants per plan, `24` chat turns per `15`-minute session, and a `120`-minute demo window (`DEMO_END`).
 - **Runtime & Browser Security ([src/app.py](src/app.py), [src/offline.py](src/offline.py))**:
   - Strict Content-Security-Policy (`default-src 'self'`), `Referrer-Policy: no-referrer`, same-origin `POST` check, and `EC2` metadata endpoint disabled (`AWS_EC2_METADATA_DISABLED=true`).
   - `llama-server` binds strictly to `127.0.0.1` on an ephemeral port with a per-run random `128-bit` bearer token (`--no-webui`).
@@ -241,6 +241,7 @@ ruff check .
 | [`tests/test_cloud.py`](tests/test_cloud.py) | AWS mode auth, DynamoDB optimistic locking, S3 presigned URLs, cost gates |
 | [`tests/test_limits.py`](tests/test_limits.py) | Request size caps, daily quotas, token/grant limits, emergency kill-switch |
 | [`tests/test_studio.py`](tests/test_studio.py) | Studio UI flows, evaluation scoring, preset selection (`evaluation.select`) |
+| [`tests/check_login.py`](tests/check_login.py) | Playwright UI checks for public no-login access, navigation, and auth fallback |
 | [`tests/smoke.py`](tests/smoke.py) & [`tests/studio_smoke.py`](tests/studio_smoke.py) | End-to-end local and containerized smoke checks |
 
 ---
@@ -307,6 +308,7 @@ quantforge/
 │   └── sam-test.ps1
 │
 ├── tests/                    # Unit, API, limit, cloud & smoke tests
+│   ├── check_login.py
 │   ├── test_app.py
 │   ├── test_agent.py
 │   ├── test_cloud.py

@@ -36,15 +36,16 @@ function signedOut(expired=false){
  line(expired?'Your session expired. Sign in again to continue.':'Sign in to open your workspace and chat with Gemini.')
  action($('messages'),'Sign in',()=>$('login').click(),'primary')
 }
+const needsAuth=()=>config.mode==='AWS'&&config.auth!==false
 async function api(path,body){
  const access=token
- if(path!=='health'&&config.mode==='AWS'&&!access)throw Error('Sign in to continue.')
+ if(path!=='health'&&needsAuth()&&!access)throw Error('Sign in to continue.')
 
  const file=body instanceof File
  const r=await fetch('/api/v1/'+path,{method:body?'POST':'GET',headers:{...(body?{'Content-Type':file?'application/octet-stream':'application/json'}:{}),'Idempotency-Key':crypto.randomUUID(),...(access&&path!=='health'?{Authorization:'Bearer '+access}:{})},...(body?{body:file?body:JSON.stringify(body)}:{})})
  if(path!=='health'&&access!==token)throw Error('Session changed.')
  if(r.status===401&&config.mode==='AWS'&&path!=='health'){
- signedOut(true)
+ signedOut(ready)
  throw Object.assign(Error('Please sign in again.'),{status:401})
  }
  if(!r.ok){
@@ -480,7 +481,7 @@ async function usage(){
 async function init(){
  navigation(false)
  config=await api('health');txt('mode',config.mode)
- if(config.mode==='AWS'){
+ if(needsAuth()){
  let cached=''
  try{cached=sessionStorage.getItem(sessionKey())||''}catch{}
  if(!cached)return signedOut()
@@ -489,9 +490,9 @@ async function init(){
  await openWorkspace()
 }
 async function openWorkspace(){
- if(config.mode==='AWS'){
+ if(needsAuth()||token){
  $('login').hidden=false;txt('login','Sign out')
- }
+ }else{$('login').hidden=true}
  const me=await usage()
  ready=true;navigation(true)
  const result=await router()
